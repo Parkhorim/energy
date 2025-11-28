@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>위치에너지 교육 시뮬레이션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        .slider-thumb::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        .canvas-container {
+            background-image: linear-gradient(to bottom, #e0f2fe, #ffffff);
+            position: relative;
+            overflow: hidden;
+        }
+        .ground {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 40px;
+            background: #4ade80;
+            border-top: 4px solid #22c55e;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- 헤더 -->
+    <header class="bg-white shadow-sm p-4 z-10">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold text-blue-600 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-activity"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                중력 위치에너지 시뮬레이터
+            </h1>
+            <div class="text-sm text-gray-500 hidden md:block">
+                공식: <span class="font-mono font-bold text-lg text-black">Ep = mgh</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        
+        <!-- 왼쪽: 시뮬레이션 캔버스 -->
+        <div class="flex-1 canvas-container relative border-r border-gray-200" id="canvasArea">
+            <canvas id="simCanvas" class="w-full h-full block"></canvas>
+            <div class="ground"></div>
+            
+            <!-- 눈금자 (동적 생성됨) -->
+            <div id="ruler" class="absolute left-4 bottom-[40px] border-l-2 border-gray-400 h-[calc(100%-60px)] w-10 pointer-events-none"></div>
+
+            <!-- 안내 메시지 -->
+            <div id="tutorial" class="absolute top-4 left-1/2 transform -translate-x-1/2 bg-white/80 px-4 py-2 rounded-full shadow-sm text-sm text-gray-600 pointer-events-none transition-opacity duration-500">
+                우측 패널에서 값을 조절하거나 '낙하' 버튼을 누르세요.
+            </div>
+        </div>
+
+        <!-- 오른쪽: 제어 패널 -->
+        <div class="w-full md:w-[400px] bg-white p-6 flex flex-col overflow-y-auto shadow-lg z-20">
+            
+            <!-- 에너지 그래프 -->
+            <div class="mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <h3 class="font-bold text-gray-700 mb-2">에너지 실시간 변화</h3>
+                
+                <div class="mb-2">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-bold text-blue-600">위치에너지 (Ep)</span>
+                        <span id="peValueDisplay">0 J</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-4">
+                        <div id="peBar" class="bg-blue-500 h-4 rounded-full transition-all duration-75" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-bold text-red-500">운동에너지 (Ek)</span>
+                        <span id="keValueDisplay">0 J</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-4">
+                        <div id="keBar" class="bg-red-500 h-4 rounded-full transition-all duration-75" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="mt-3 pt-3 border-t border-gray-200 text-center">
+                    <span class="text-sm text-gray-500">총 역학적 에너지: </span>
+                    <span id="totalEnergyDisplay" class="font-bold text-slate-800">0 J</span>
+                </div>
+            </div>
+
+            <!-- 컨트롤러 -->
+            <div class="space-y-6 flex-1">
+                <!-- 질량 조절 -->
+                <div>
+                    <label class="flex justify-between text-sm font-medium text-gray-700 mb-1">
+                        질량 (m)
+                        <span class="text-blue-600 font-bold"><span id="massVal">10</span> kg</span>
+                    </label>
+                    <input type="range" id="massRange" min="1" max="50" value="10" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                </div>
+
+                <!-- 높이 조절 -->
+                <div>
+                    <label class="flex justify-between text-sm font-medium text-gray-700 mb-1">
+                        높이 (h)
+                        <span class="text-blue-600 font-bold"><span id="heightVal">50</span> m</span>
+                    </label>
+                    <input type="range" id="heightRange" min="0" max="100" value="50" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                </div>
+
+                <!-- 중력 조절 -->
+                <div>
+                    <label class="flex justify-between text-sm font-medium text-gray-700 mb-1">
+                        중력가속도 (g)
+                        <span class="text-blue-600 font-bold"><span id="gravityVal">9.8</span> m/s²</span>
+                    </label>
+                    <input type="range" id="gravityRange" min="1" max="25" step="0.1" value="9.8" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                    <div class="flex justify-between text-xs text-gray-400 mt-1">
+                        <span>달 (1.6)</span>
+                        <span>지구 (9.8)</span>
+                        <span>목성 (24.8)</span>
+                    </div>
+                </div>
+
+                <!-- 수식 계산 박스 -->
+                <div class="bg-blue-50 border border-blue-100 p-3 rounded-lg text-center font-mono text-sm">
+                    <div class="text-gray-500 text-xs mb-1">현재 상태 계산</div>
+                    Ep = <span id="calcM">10</span> × <span id="calcG">9.8</span> × <span id="calcH">50</span>
+                    <br>
+                    = <span class="text-blue-700 font-bold text-lg"><span id="calcResult">4900</span> J</span>
+                </div>
+            </div>
+
+            <!-- 액션 버튼 -->
+            <div class="mt-6 flex gap-3">
+                <button id="dropBtn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow transition-colors flex justify-center items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+                    낙하 (Drop)
+                </button>
+                <button id="resetBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold py-3 px-4 rounded-xl shadow transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 12"/><path d="M3 3v9h9"/></svg>
+                </button>
+            </div>
+            
+             <div class="mt-2 text-center">
+                 <label class="inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="slowMotion" class="sr-only peer">
+                    <div class="relative w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                    <span class="ms-3 text-sm font-medium text-gray-600">슬로우 모션</span>
+                </label>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // 변수 설정
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const canvasArea = document.getElementById('canvasArea');
+        const ruler = document.getElementById('ruler');
+
+        // 상태 변수
+        const state = {
+            mass: 10,       // kg
+            height: 50,     // m (시뮬레이션 상의 높이)
+            gravity: 9.8,   // m/s^2
+            velocity: 0,    // m/s
+            isFalling: false,
+            yPos: 0,        // 픽셀 단위 위치
+            time: 0,
+            maxHeight: 100, // 슬라이더 최대값
+            scale: 0        // 1미터당 픽셀 수 (반응형으로 계산)
+        };
+
+        // DOM 요소
+        const ui = {
+            massRange: document.getElementById('massRange'),
+            heightRange: document.getElementById('heightRange'),
+            gravityRange: document.getElementById('gravityRange'),
+            massVal: document.getElementById('massVal'),
+            heightVal: document.getElementById('heightVal'),
+            gravityVal: document.getElementById('gravityVal'),
+            peDisplay: document.getElementById('peValueDisplay'),
+            keDisplay: document.getElementById('keValueDisplay'),
+            totalDisplay: document.getElementById('totalEnergyDisplay'),
+            peBar: document.getElementById('peBar'),
+            keBar: document.getElementById('keBar'),
+            calcM: document.getElementById('calcM'),
+            calcG: document.getElementById('calcG'),
+            calcH: document.getElementById('calcH'),
+            calcResult: document.getElementById('calcResult'),
+            dropBtn: document.getElementById('dropBtn'),
+            resetBtn: document.getElementById('resetBtn'),
+            slowMotion: document.getElementById('slowMotion'),
+            tutorial: document.getElementById('tutorial')
+        };
+
+        // 초기화 및 리사이징
+        function resize() {
+            canvas.width = canvasArea.offsetWidth;
+            canvas.height = canvasArea.offsetHeight;
+            
+            // 화면 높이에서 바닥(40px)과 여백을 뺀 공간을 최대 높이(100m)로 설정
+            const availableHeight = canvas.height - 100; 
+            state.scale = availableHeight / state.maxHeight;
+
+            // 눈금자 다시 그리기
+            drawRuler();
+            
+            if (!state.isFalling) {
+                updateYPosFromHeight();
+            }
+            draw();
+        }
+
+        function drawRuler() {
+            ruler.innerHTML = '';
+            const step = 10; // 10m 단위
+            for (let h = 0; h <= state.maxHeight; h += step) {
+                const tick = document.createElement('div');
+                tick.className = 'absolute right-0 border-t border-gray-400 w-3 flex items-center justify-end pr-4';
+                tick.style.bottom = `${h * state.scale}px`;
+                tick.style.height = '1px';
+                
+                const label = document.createElement('span');
+                label.className = 'text-xs text-gray-500 absolute right-4';
+                label.innerText = `${h}m`;
+                
+                tick.appendChild(label);
+                ruler.appendChild(tick);
+            }
+        }
+
+        // 상태 업데이트 및 그리기
+        function updateYPosFromHeight() {
+            // 바닥(canvas.height - 40)이 0m
+            // 위쪽으로 갈수록 y좌표는 작아짐
+            const groundY = canvas.height - 40;
+            state.yPos = groundY - (state.height * state.scale);
+        }
+
+        function updateHeightFromYPos() {
+            const groundY = canvas.height - 40;
+            state.height = (groundY - state.yPos) / state.scale;
+            if (state.height < 0) state.height = 0;
+        }
+
+        function updateUI() {
+            // 숫자 업데이트
+            ui.massVal.innerText = state.mass;
+            ui.heightVal.innerText = state.height.toFixed(1);
+            ui.gravityVal.innerText = state.gravity;
+
+            // 에너지 계산
+            const pe = state.mass * state.gravity * state.height;
+            const ke = 0.5 * state.mass * state.velocity * state.velocity;
+            const total = pe + ke;
+
+            // 포맷팅
+            ui.peDisplay.innerText = `${Math.round(pe).toLocaleString()} J`;
+            ui.keDisplay.innerText = `${Math.round(ke).toLocaleString()} J`;
+            ui.totalDisplay.innerText = `${Math.round(total).toLocaleString()} J`;
+
+            // 그래프 바 업데이트 (최대 에너지를 기준으로 비율 설정)
+            // 최대 에너지는 현재 설정된 질량/중력에서의 최대 높이(100m) 기준 에너지로 잡거나
+            // 현재 총 에너지를 100%로 잡을 수 있음. 여기선 시각적 안정을 위해
+            // "질량 x 중력 x 100m"를 전체 스케일로 잡음 (단, 질량 변화 시 바 스케일이 너무 변하므로
+            // 현재 시뮬레이션 세션의 '초기 설정된 총 에너지'를 기준으로 하는게 좋으나,
+            // 간단하게 총합 대비 비율로 표시)
+            
+            const maxEnergyRef = state.mass * state.gravity * 100; // 100m 기준 최대
+            
+            // 바 차트는 전체 100% 중 비율로 표시 (상대적 비교)
+            // 총 에너지가 0이면 0
+            const totalE = pe + ke;
+            const pePercent = totalE > 0 ? (pe / totalE) * 100 : 0;
+            const kePercent = totalE > 0 ? (ke / totalE) * 100 : 0;
+
+            ui.peBar.style.width = `${pePercent}%`;
+            ui.keBar.style.width = `${kePercent}%`;
+
+            // 수식 박스 업데이트
+            ui.calcM.innerText = state.mass;
+            ui.calcG.innerText = state.gravity;
+            // 떨어지는 중에는 현재 높이를 보여줌, 아니면 설정된 높이
+            ui.calcH.innerText = state.height.toFixed(1);
+            ui.calcResult.innerText = Math.round(pe).toLocaleString();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 공 그리기
+            const groundY = canvas.height - 40;
+            const radius = 10 + (state.mass * 0.8); // 질량에 따라 크기 변화 (10px ~ 50px)
+
+            ctx.beginPath();
+            // 그림자
+            ctx.fillStyle = 'rgba(0,0,0,0.2)';
+            const shadowScale = 1 - (state.height / state.maxHeight); // 높을수록 그림자 작고 연하게
+            ctx.ellipse(canvas.width / 2, groundY + 10, radius * shadowScale, radius * 0.3 * shadowScale, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 공 본체
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, state.yPos - radius, radius, 0, Math.PI * 2);
+            const gradient = ctx.createRadialGradient(
+                canvas.width / 2 - radius/3, state.yPos - radius - radius/3, radius/10,
+                canvas.width / 2, state.yPos - radius, radius
+            );
+            gradient.addColorStop(0, '#60a5fa');
+            gradient.addColorStop(1, '#1d4ed8');
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            
+            // 공 테두리
+            ctx.strokeStyle = '#1e3a8a';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 속도 벡터 (떨어질 때만)
+            if (state.velocity > 0) {
+                const arrowLen = state.velocity * 3;
+                const ballBottom = state.yPos;
+                
+                ctx.beginPath();
+                ctx.moveTo(canvas.width / 2, ballBottom);
+                ctx.lineTo(canvas.width / 2, ballBottom + arrowLen);
+                ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                // 화살표 머리
+                ctx.beginPath();
+                ctx.moveTo(canvas.width / 2 - 5, ballBottom + arrowLen - 5);
+                ctx.lineTo(canvas.width / 2, ballBottom + arrowLen);
+                ctx.lineTo(canvas.width / 2 + 5, ballBottom + arrowLen - 5);
+                ctx.stroke();
+            }
+        }
+
+        // 애니메이션 루프
+        let lastTime = 0;
+        function animate(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+
+            if (state.isFalling) {
+                // 슬로우 모션 적용
+                const timeScale = ui.slowMotion.checked ? 0.2 : 1.0;
+                const effectiveDt = dt * timeScale;
+
+                // 물리 계산
+                // v = v0 + at
+                state.velocity += state.gravity * effectiveDt;
+                
+                // h = h0 - vt (여기서 v는 아래방향이므로 좌표상 증가)
+                // 픽셀 단위 이동 거리 = 속도(m/s) * 시간(s) * 스케일(px/m)
+                state.yPos += state.velocity * effectiveDt * state.scale;
+
+                // 바닥 충돌 감지
+                const groundY = canvas.height - 40;
+                if (state.yPos >= groundY) {
+                    state.yPos = groundY;
+                    state.height = 0; // 정확히 0으로 맞춤
+                    state.isFalling = false;
+                    
+                    // 충돌 효과 (간단한 바운스 대신 멈춤, 교육 목적상 에너지 전환 완료를 보여줌)
+                    // 필요하다면 여기서 약간의 튕김 효과 추가 가능하지만
+                    // 위치->운동 에너지 완전 변환을 보여주기 위해 바닥에서 멈추는게 깔끔함.
+                } else {
+                    updateHeightFromYPos();
+                }
+                
+                updateUI();
+                draw();
+            }
+
+            if (state.isFalling) {
+                requestAnimationFrame(animate);
+            }
+        }
+
+        // 이벤트 리스너
+        ui.massRange.addEventListener('input', (e) => {
+            state.mass = parseInt(e.target.value);
+            updateUI();
+            draw();
+            ui.tutorial.style.opacity = '0';
+        });
+
+        ui.heightRange.addEventListener('input', (e) => {
+            if (state.isFalling) return; // 낙하 중에는 높이 조절 불가
+            state.height = parseFloat(e.target.value);
+            state.velocity = 0;
+            updateYPosFromHeight();
+            updateUI();
+            draw();
+            ui.tutorial.style.opacity = '0';
+        });
+
+        ui.gravityRange.addEventListener('input', (e) => {
+            state.gravity = parseFloat(e.target.value);
+            updateUI();
+            ui.tutorial.style.opacity = '0';
+        });
+
+        ui.dropBtn.addEventListener('click', () => {
+            if (state.isFalling || state.height <= 0) return;
+            state.isFalling = true;
+            lastTime = 0;
+            requestAnimationFrame(animate);
+            ui.heightRange.disabled = true; // 낙하 중 슬라이더 잠금
+            ui.dropBtn.disabled = true;
+            ui.dropBtn.classList.add('bg-gray-400', 'cursor-not-allowed');
+            ui.tutorial.style.opacity = '0';
+        });
+
+        ui.resetBtn.addEventListener('click', () => {
+            state.isFalling = false;
+            state.velocity = 0;
+            state.height = parseFloat(ui.heightRange.value); // 슬라이더 값으로 복귀
+            
+            // 슬라이더 활성화
+            ui.heightRange.disabled = false;
+            ui.dropBtn.disabled = false;
+            ui.dropBtn.classList.remove('bg-gray-400', 'cursor-not-allowed');
+            
+            updateYPosFromHeight();
+            updateUI();
+            draw();
+        });
+
+        window.addEventListener('resize', resize);
+
+        // 초기 실행
+        resize();
+        updateUI();
+
+    </script>
+</body>
+</html>
